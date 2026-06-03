@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tic-Tac-Toe on a Rubik's Cube</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      color: white;
+    }
+
+    #hud {
+      text-align: center;
+      margin-bottom: 16px;
+      z-index: 10;
+      position: relative;
+    }
+
+    #turn-indicator {
+      font-size: 1.4em;
+      font-weight: bold;
+      letter-spacing: 1px;
+      min-height: 1.8em;
+    }
+
+    #turn-indicator.x-turn { color: #ff6b6b; }
+    #turn-indicator.o-turn { color: #74b9ff; }
+
+    #status-message {
+      font-size: 1.2em;
+      color: #ffd700;
+      min-height: 1.6em;
+      font-weight: bold;
+    }
+
+    #new-game-btn {
+      margin-top: 10px;
+      padding: 8px 24px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      border: none;
+      border-radius: 20px;
+      font-size: 0.95em;
+      font-weight: bold;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    #new-game-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    #new-game-btn:active { transform: translateY(0); }
+
+    #rotation-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      margin-bottom: 14px;
+      z-index: 10;
+      position: relative;
+      max-width: 520px;
+    }
+
+    .rotate-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 8px;
+      padding: 4px 7px;
+    }
+
+    .rotate-group label {
+      color: #aaa;
+      font-size: 0.7em;
+      width: 36px;
+      text-align: center;
+    }
+
+    .rotate-group button {
+      padding: 3px 8px;
+      background: rgba(255,255,255,0.13);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 0.72em;
+      transition: background 0.15s;
+    }
+
+    .rotate-group button:hover { background: rgba(255,255,255,0.28); }
+    .rotate-group button:active { background: rgba(255,255,255,0.4); }
+
+    #scene {
+      perspective: 900px;
+      width: 300px;
+      height: 300px;
+      cursor: grab;
+      z-index: 5;
+    }
+
+    #scene.dragging { cursor: grabbing; }
+
+    #cube {
+      width: 270px;
+      height: 270px;
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(-25deg) rotateY(45deg);
+      margin: 15px auto;
+    }
+
+    .face {
+      position: absolute;
+      width: 270px;
+      height: 270px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border: 3px solid rgba(0,0,0,0.5);
+      border-radius: 4px;
+    }
+
+    #face-0 { background: #e8e8e8; transform: translateZ(135px); }
+    #face-1 { background: #ffe500; transform: rotateY(180deg) translateZ(135px); }
+    #face-2 { background: #009b48; transform: rotateY(-90deg) translateZ(135px); }
+    #face-3 { background: #0046ad; transform: rotateY(90deg) translateZ(135px); }
+    #face-4 { background: #b71234; transform: rotateX(90deg) translateZ(135px); }
+    #face-5 { background: #ff5800; transform: rotateX(-90deg) translateZ(135px); }
+
+    .cell {
+      background: rgba(0,0,0,0.12);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.7em;
+      font-weight: 900;
+      line-height: 1;
+      transition: background 0.12s;
+    }
+
+    .cell:hover { background: rgba(0,0,0,0.27); }
+
+    .cell.x-mark { color: #c0392b; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+    .cell.o-mark { color: #1a5276; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+
+    .cell.winning {
+      animation: win-pulse 0.9s ease-in-out infinite;
+    }
+
+    .cell.disabled { cursor: default; pointer-events: none; }
+
+    @keyframes win-pulse {
+      0%, 100% { background: rgba(255, 215, 0, 0.55); }
+      50% { background: rgba(255, 215, 0, 0.92); }
+    }
+
+    #instructions {
+      margin-top: 14px;
+      font-size: 0.72em;
+      color: rgba(255,255,255,0.45);
+      text-align: center;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="turn-indicator" class="x-turn">Player X's Turn</div>
+  <div id="status-message"></div>
+  <button id="new-game-btn">New Game</button>
+</div>
+
+<div id="rotation-controls">
+  <div class="rotate-group">
+    <label>Front</label>
+    <button data-face="0" data-dir="cw">↻</button>
+    <button data-face="0" data-dir="ccw">↺</button>
+  </div>
+  <div class="rotate-group">
+    <label>Back</label>
+    <button data-face="1" data-dir="cw">↻</button>
+    <button data-face="1" data-dir="ccw">↺</button>
+  </div>
+  <div class="rotate-group">
+    <label>Left</label>
+    <button data-face="2" data-dir="cw">↻</button>
+    <button data-face="2" data-dir="ccw">↺</button>
+  </div>
+  <div class="rotate-group">
+    <label>Right</label>
+    <button data-face="3" data-dir="cw">↻</button>
+    <button data-face="3" data-dir="ccw">↺</button>
+  </div>
+  <div class="rotate-group">
+    <label>Top</label>
+    <button data-face="4" data-dir="cw">↻</button>
+    <button data-face="4" data-dir="ccw">↺</button>
+  </div>
+  <div class="rotate-group">
+    <label>Bottom</label>
+    <button data-face="5" data-dir="cw">↻</button>
+    <button data-face="5" data-dir="ccw">↺</button>
+  </div>
+</div>
+
+<div id="scene">
+  <div id="cube">
+    <div class="face" id="face-0" data-face="0">
+      <div class="cell" data-face="0" data-cell="0"></div>
+      <div class="cell" data-face="0" data-cell="1"></div>
+      <div class="cell" data-face="0" data-cell="2"></div>
+      <div class="cell" data-face="0" data-cell="3"></div>
+      <div class="cell" data-face="0" data-cell="4"></div>
+      <div class="cell" data-face="0" data-cell="5"></div>
+      <div class="cell" data-face="0" data-cell="6"></div>
+      <div class="cell" data-face="0" data-cell="7"></div>
+      <div class="cell" data-face="0" data-cell="8"></div>
+    </div>
+    <div class="face" id="face-1" data-face="1">
+      <div class="cell" data-face="1" data-cell="0"></div>
+      <div class="cell" data-face="1" data-cell="1"></div>
+      <div class="cell" data-face="1" data-cell="2"></div>
+      <div class="cell" data-face="1" data-cell="3"></div>
+      <div class="cell" data-face="1" data-cell="4"></div>
+      <div class="cell" data-face="1" data-cell="5"></div>
+      <div class="cell" data-face="1" data-cell="6"></div>
+      <div class="cell" data-face="1" data-cell="7"></div>
+      <div class="cell" data-face="1" data-cell="8"></div>
+    </div>
+    <div class="face" id="face-2" data-face="2">
+      <div class="cell" data-face="2" data-cell="0"></div>
+      <div class="cell" data-face="2" data-cell="1"></div>
+      <div class="cell" data-face="2" data-cell="2"></div>
+      <div class="cell" data-face="2" data-cell="3"></div>
+      <div class="cell" data-face="2" data-cell="4"></div>
+      <div class="cell" data-face="2" data-cell="5"></div>
+      <div class="cell" data-face="2" data-cell="6"></div>
+      <div class="cell" data-face="2" data-cell="7"></div>
+      <div class="cell" data-face="2" data-cell="8"></div>
+    </div>
+    <div class="face" id="face-3" data-face="3">
+      <div class="cell" data-face="3" data-cell="0"></div>
+      <div class="cell" data-face="3" data-cell="1"></div>
+      <div class="cell" data-face="3" data-cell="2"></div>
+      <div class="cell" data-face="3" data-cell="3"></div>
+      <div class="cell" data-face="3" data-cell="4"></div>
+      <div class="cell" data-face="3" data-cell="5"></div>
+      <div class="cell" data-face="3" data-cell="6"></div>
+      <div class="cell" data-face="3" data-cell="7"></div>
+      <div class="cell" data-face="3" data-cell="8"></div>
+    </div>
+    <div class="face" id="face-4" data-face="4">
+      <div class="cell" data-face="4" data-cell="0"></div>
+      <div class="cell" data-face="4" data-cell="1"></div>
+      <div class="cell" data-face="4" data-cell="2"></div>
+      <div class="cell" data-face="4" data-cell="3"></div>
+      <div class="cell" data-face="4" data-cell="4"></div>
+      <div class="cell" data-face="4" data-cell="5"></div>
+      <div class="cell" data-face="4" data-cell="6"></div>
+      <div class="cell" data-face="4" data-cell="7"></div>
+      <div class="cell" data-face="4" data-cell="8"></div>
+    </div>
+    <div class="face" id="face-5" data-face="5">
+      <div class="cell" data-face="5" data-cell="0"></div>
+      <div class="cell" data-face="5" data-cell="1"></div>
+      <div class="cell" data-face="5" data-cell="2"></div>
+      <div class="cell" data-face="5" data-cell="3"></div>
+      <div class="cell" data-face="5" data-cell="4"></div>
+      <div class="cell" data-face="5" data-cell="5"></div>
+      <div class="cell" data-face="5" data-cell="6"></div>
+      <div class="cell" data-face="5" data-cell="7"></div>
+      <div class="cell" data-face="5" data-cell="8"></div>
+    </div>
+  </div>
+</div>
+
+<div id="instructions">
+  Drag to rotate view &nbsp;|&nbsp; Click a cell to place your mark &nbsp;|&nbsp; Use buttons to rotate faces (counts as your turn)
+</div>
+
+<script>
+  // === CONSTANTS ===
+
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6],
+  ];
+
+  const CW_PERM  = [6,3,0,7,4,1,8,5,2];
+  const CCW_PERM = [2,5,8,1,4,7,0,3,6];
+
+  // Convention: CW → g0←g3, g1←g0, g2←g1, g3←g2
+  const ADJACENCY = {
+    0: [[4,[6,7,8]],[3,[0,3,6]],[5,[2,1,0]],[2,[8,5,2]]],
+    1: [[4,[0,1,2]],[3,[2,5,8]],[5,[8,7,6]],[2,[6,3,0]]],
+    2: [[4,[0,3,6]],[0,[0,3,6]],[5,[0,3,6]],[1,[8,5,2]]],
+    3: [[4,[2,5,8]],[1,[6,3,0]],[5,[2,5,8]],[0,[2,5,8]]],
+    4: [[0,[0,1,2]],[3,[0,1,2]],[1,[0,1,2]],[2,[0,1,2]]],
+    5: [[0,[6,7,8]],[2,[6,7,8]],[1,[6,7,8]],[3,[6,7,8]]],
+  };
+
+  // === STATE ===
+
+  const state = {
+    faces: Array(6).fill(null).map(() => Array(9).fill(null)),
+    currentPlayer: 'X',
+    winner: null,
+    gameOver: false,
+    winningCells: [],
+    rotationX: -25,
+    rotationY: 45,
+    isDragging: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragStartRotX: -25,
+    dragStartRotY: 45,
+  };
+
+  let dragMoved = false;
+
+  // === RENDERING ===
+
+  function render() {
+    const cube = document.getElementById('cube');
+    cube.style.transform = `rotateX(${state.rotationX}deg) rotateY(${state.rotationY}deg)`;
+
+    for (let f = 0; f < 6; f++) {
+      for (let c = 0; c < 9; c++) {
+        const cell = document.querySelector(`.cell[data-face="${f}"][data-cell="${c}"]`);
+        const mark = state.faces[f][c];
+        cell.textContent = mark || '';
+        cell.className = 'cell';
+        if (mark === 'X') cell.classList.add('x-mark');
+        if (mark === 'O') cell.classList.add('o-mark');
+        if (state.winningCells.some(w => w.face === f && w.cell === c)) {
+          cell.classList.add('winning');
+        }
+        if (state.gameOver) cell.classList.add('disabled');
+      }
+    }
+
+    const turnEl = document.getElementById('turn-indicator');
+    const statusEl = document.getElementById('status-message');
+
+    if (state.winner === 'Draw') {
+      turnEl.textContent = '';
+      turnEl.className = '';
+      statusEl.textContent = "It's a draw!";
+    } else if (state.winner) {
+      turnEl.textContent = '';
+      turnEl.className = '';
+      statusEl.textContent = `Player ${state.winner} wins!`;
+    } else {
+      turnEl.textContent = `Player ${state.currentPlayer}'s Turn`;
+      turnEl.className = state.currentPlayer === 'X' ? 'x-turn' : 'o-turn';
+      statusEl.textContent = '';
+    }
+  }
+
+  // === GAME LOGIC ===
+
+  function checkWin() {
+    for (let f = 0; f < 6; f++) {
+      for (const line of WIN_LINES) {
+        const [a, b, c] = line;
+        const face = state.faces[f];
+        if (face[a] && face[a] === face[b] && face[a] === face[c]) {
+          state.winner = face[a];
+          state.gameOver = true;
+          state.winningCells = [
+            { face: f, cell: a },
+            { face: f, cell: b },
+            { face: f, cell: c },
+          ];
+          return;
+        }
+      }
+    }
+    if (state.faces.every(face => face.every(cell => cell !== null))) {
+      state.winner = 'Draw';
+      state.gameOver = true;
+    }
+  }
+
+  function advanceTurn() {
+    state.currentPlayer = state.currentPlayer === 'X' ? 'O' : 'X';
+    checkWin();
+    render();
+  }
+
+  function handleCellClick(f, c) {
+    if (dragMoved) return;
+    if (state.gameOver) return;
+    if (state.faces[f][c] !== null) return;
+    state.faces[f][c] = state.currentPlayer;
+    advanceTurn();
+  }
+
+  function resetGame() {
+    state.faces = Array(6).fill(null).map(() => Array(9).fill(null));
+    state.currentPlayer = 'X';
+    state.winner = null;
+    state.gameOver = false;
+    state.winningCells = [];
+    render();
+  }
+
+  // === ROTATION LOGIC ===
+
+  function permute(arr, perm) {
+    return perm.map(i => arr[i]);
+  }
+
+  function applyRotation(faceIndex, dir) {
+    if (state.gameOver) return;
+
+    const faces = state.faces;
+    const perm = dir === 'cw' ? CW_PERM : CCW_PERM;
+    faces[faceIndex] = permute(faces[faceIndex], perm);
+
+    const adj = ADJACENCY[faceIndex];
+    // Save current edge values for all 4 groups before mutating
+    const saved = adj.map(([fi, indices]) => indices.map(i => faces[fi][i]));
+
+    if (dir === 'cw') {
+      // g0←g3, g1←g0, g2←g1, g3←g2
+      const order = [3, 0, 1, 2]; // saved[order[i]] goes into group i
+      adj.forEach(([fi, indices], i) => {
+        saved[order[i]].forEach((val, k) => { faces[fi][indices[k]] = val; });
+      });
+    } else {
+      // g0←g1, g1←g2, g2←g3, g3←g0
+      const order = [1, 2, 3, 0];
+      adj.forEach(([fi, indices], i) => {
+        saved[order[i]].forEach((val, k) => { faces[fi][indices[k]] = val; });
+      });
+    }
+
+    advanceTurn();
+  }
+
+  // === EVENT HANDLERS ===
+
+  const scene = document.getElementById('scene');
+
+  function startDrag(clientX, clientY) {
+    state.isDragging = true;
+    dragMoved = false;
+    state.dragStartX = clientX;
+    state.dragStartY = clientY;
+    state.dragStartRotX = state.rotationX;
+    state.dragStartRotY = state.rotationY;
+    scene.classList.add('dragging');
+  }
+
+  function moveDrag(clientX, clientY) {
+    if (!state.isDragging) return;
+    const dx = clientX - state.dragStartX;
+    const dy = clientY - state.dragStartY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+    state.rotationY = state.dragStartRotY + dx * 0.5;
+    state.rotationX = state.dragStartRotX - dy * 0.5;
+    document.getElementById('cube').style.transform =
+      `rotateX(${state.rotationX}deg) rotateY(${state.rotationY}deg)`;
+  }
+
+  function endDrag() {
+    state.isDragging = false;
+    scene.classList.remove('dragging');
+  }
+
+  scene.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+  document.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+  document.addEventListener('mouseup', endDrag);
+
+  scene.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    startDrag(t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    moveDrag(t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchend', endDrag);
+
+  document.querySelectorAll('.cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      const f = parseInt(cell.dataset.face);
+      const c = parseInt(cell.dataset.cell);
+      handleCellClick(f, c);
+    });
+  });
+
+  document.querySelectorAll('[data-dir]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const f = parseInt(btn.dataset.face);
+      const dir = btn.dataset.dir;
+      applyRotation(f, dir);
+    });
+  });
+
+  document.getElementById('new-game-btn').addEventListener('click', resetGame);
+
+  // Reset dragMoved on each mousedown so single clicks still work
+  document.addEventListener('mousedown', () => { dragMoved = false; });
+
+  // === INIT ===
+  render();
+</script>
+</body>
+</html>
